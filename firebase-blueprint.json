@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered FormReady Studio user profile synced across Android and Web.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student"]
+        },
+        "totalVisits": {
+          "type": "number"
+        },
+        "totalExports": {
+          "type": "number"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["EN", "HI"]
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "photoUrl",
+        "role",
+        "totalVisits",
+        "totalExports",
+        "preferredLanguage",
+        "lastActiveAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Tool usage, visit, and ad click telemetry recorded from Android and Web.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "app_open",
+            "photo_export",
+            "signature_export",
+            "pdf_export",
+            "id_merge",
+            "print_sheet",
+            "ai_photo_check",
+            "ai_notification_scan",
+            "ad_click"
+          ]
+        },
+        "toolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "examPreset": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "outputSizeKb": {
+          "type": "number"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "web"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "eventType",
+        "toolName",
+        "platform",
+        "createdAt"
+      ]
+    },
+    "AdBanner": {
+      "title": "AdBanner",
+      "description": "Managed promotional banner or video placement across Student Web and Android slots.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["top_banner", "mid_banner", "bottom_banner"]
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["image", "video"]
+        },
+        "mediaUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 1000
+        },
+        "targetUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "ctaLabel": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "priority": {
+          "type": "number"
+        },
+        "clicks": {
+          "type": "number"
+        },
+        "impressions": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "slot",
+        "mediaType",
+        "mediaUrl",
+        "active",
+        "priority",
+        "clicks",
+        "impressions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator registry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user FormReady Studio account document containing profile, preferences, and visit/export counters."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Telemetry events emitted by web and Android clients for tool usage, exports, and ad clicks."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/AdBanner" },
+      "description": "Admin-managed ad placements rendered in top_banner, mid_banner, and bottom_banner slots."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Explicit admin UID allowlist supplementing the bootstrapped admin email."
+    }
+  }
+}

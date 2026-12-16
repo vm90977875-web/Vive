@@ -1,0 +1,240 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'vm90977875@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUrl(val, maxLen) {
+      return val is string && val.size() >= 8 && val.size() <= maxLen && val.matches('^https://.*');
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'userId', 'displayName', 'email', 'photoUrl', 'role',
+        'totalVisits', 'totalExports', 'preferredLanguage',
+        'lastActiveAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'displayName', 'email', 'photoUrl', 'role',
+        'totalVisits', 'totalExports', 'preferredLanguage',
+        'lastActiveAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+      data.photoUrl is string && data.photoUrl.size() <= 1000 &&
+      data.role in ['student', 'admin'] &&
+      data.totalVisits is number && data.totalVisits >= 0 && data.totalVisits <= 10000000 &&
+      data.totalExports is number && data.totalExports >= 0 && data.totalExports <= 10000000 &&
+      data.preferredLanguage in ['EN', 'HI'] &&
+      data.lastActiveAt is timestamp &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll([
+        'userId', 'userEmail', 'eventType', 'toolName', 'platform', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'userEmail', 'eventType', 'toolName', 'examPreset', 'outputSizeKb', 'platform', 'createdAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 180 &&
+      data.eventType in [
+        'app_open', 'photo_export', 'signature_export', 'pdf_export',
+        'id_merge', 'print_sheet', 'ai_photo_check', 'ai_notification_scan', 'ad_click'
+      ] &&
+      data.toolName is string && data.toolName.size() >= 1 && data.toolName.size() <= 100 &&
+      isValidOptionalString(data, 'examPreset', 100) &&
+      (!('outputSizeKb' in data) || (data.outputSizeKb is number && data.outputSizeKb >= 0 && data.outputSizeKb <= 100000)) &&
+      data.platform in ['android', 'web'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAdBanner(data) {
+      return data.keys().hasAll([
+        'title', 'slot', 'mediaType', 'mediaUrl', 'active',
+        'priority', 'clicks', 'impressions', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'subtitle', 'slot', 'mediaType', 'mediaUrl',
+        'targetUrl', 'ctaLabel', 'active', 'priority',
+        'clicks', 'impressions', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+      isValidOptionalString(data, 'subtitle', 240) &&
+      data.slot in ['top_banner', 'mid_banner', 'bottom_banner'] &&
+      data.mediaType in ['image', 'video'] &&
+      isValidUrl(data.mediaUrl, 1000) &&
+      (!('targetUrl' in data) || data.targetUrl == '' || isValidUrl(data.targetUrl, 1000)) &&
+      isValidOptionalString(data, 'ctaLabel', 50) &&
+      data.active is bool &&
+      data.priority is number && data.priority >= 0 && data.priority <= 1000 &&
+      data.clicks is number && data.clicks >= 0 && data.clicks <= 100000000 &&
+      data.impressions is number && data.impressions >= 0 && data.impressions <= 100000000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+      data.createdAt is timestamp;
+    }
+
+    // Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == userId &&
+        incoming().email == request.auth.token.email &&
+        incoming().role == 'student' &&
+        incoming().totalVisits >= 0 && incoming().totalVisits <= 1 &&
+        incoming().totalExports == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastActiveAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().email == existing().email &&
+            incoming().role == existing().role &&
+            (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredLanguage', 'lastActiveAt', 'updatedAt']) &&
+               incoming().lastActiveAt == request.time) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'lastActiveAt', 'updatedAt']) &&
+               incoming().totalVisits == existing().totalVisits + 1 &&
+               incoming().lastActiveAt == request.time) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['totalExports', 'lastActiveAt', 'updatedAt']) &&
+               incoming().totalExports == existing().totalExports + 1 &&
+               incoming().lastActiveAt == request.time)
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Collection: /analytics_events/{eventId}
+    match /analytics_events/{eventId} {
+      allow get: if isValidId(eventId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(eventId) &&
+        isValidAnalyticsEvent(incoming()) &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().userId == request.auth.uid &&
+            incoming().userEmail == request.auth.token.email &&
+            incoming().platform == 'web'
+          )
+        );
+
+      allow update, delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // Collection: /ads/{adId}
+    match /ads/{adId} {
+      allow get: if isValidId(adId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || existing().active == true;
+
+      allow create: if isAdmin() &&
+        isValidId(adId) &&
+        isValidAdBanner(incoming()) &&
+        incoming().clicks == 0 &&
+        incoming().impressions == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(adId) &&
+        isValidAdBanner(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().active == true &&
+            (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'updatedAt']) &&
+               incoming().impressions == existing().impressions + 1) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['clicks', 'updatedAt']) &&
+               incoming().clicks == existing().clicks + 1)
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    // Collection: /admins/{adminUid}
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(adminUid);
+    }
+  }
+}

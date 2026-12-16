@@ -1,0 +1,6 @@
+{
+  "name": "FormReady Studio",
+  "description": "Student document preparation studio and analytics console for exam photos, signatures, PDFs, ID merges, print sheets, and calculators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
